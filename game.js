@@ -249,14 +249,14 @@ async function moment(why, undo, keep) {
   const g = new Chess(G.g.fen()), flip = c.col === 'b';
   if (!stage || still.matches) { // no 3D here: show the same thing with an arrow
     busy = false; const r = why.reply; B.arrows = r ? [[r.slice(0, 2), r.slice(2, 4), RED]] : []; paint();
-    return say('Rookie error', why.text, [['Rewind', async () => { await undo(); tokens(); board(); turn(); }, 1, `${left} left`], ['Risk it', keep]], 'bad');
+    return say('Rookie Error', why.text, [['Rewind', async () => { await undo(); tokens(); board(); turn(); }, 1, `${left} left`], ['Risk it', keep]], 'bad');
   }
   await wait(was3 ? 500 : 260); if (id !== run) return; if (!was3) await lift(); three = false; stage.setMarks([]); stage.sync(list(g)); document.body.classList.add('cine'); box.hidden = false; box.className = ''; words('', '', []);
   const home = was3 ? stage.tilt(flip) : null, ms = why.show.map(m => { const k = g.move(uci(m)); return k; });
   stage.dim(ms[0].to, 900); await stage.go(stage.closeUp(ms[0].from, ms[0].to, flip), 950); if (id !== run) return; stage.record();
   for (let i = 0; i < ms.length; i++) {
     const last = i === ms.length - 1; if (i) { stage.dim(ms[i].to, 500); await stage.go(stage.closeUp(ms[i].from, ms[i].to, flip), 550); if (id !== run) return; }
-    await stage.strike(ms[i], h => { h ? snd.smash() : snd.move(); if (last) { box.className = 'hit'; $('mTitle').textContent = 'Rookie error'; } }, 1.15); if (id !== run) return;
+    await stage.strike(ms[i], h => { h ? snd.smash() : snd.move(); if (last) { box.className = 'hit'; $('mTitle').textContent = 'Rookie Error'; } }, 1.15); if (id !== run) return;
   }
   if (!ms[ms.length - 1].captured) stage.setMarks(why.hit.map(s => [s, '#ff3a20']));
   const back = async () => {
@@ -355,7 +355,7 @@ function replay(game) {
   const draw = () => {
     if (id !== run) return; const m = i ? game.mv[i - 1] : null, k = bad[i], nx = Object.keys(bad).find(n => n > i);
     show({ fen: f[i], flip: game.col === 'b', mover: null, last: m ? [m.slice(0, 2), m.slice(2, 4)] : [], arrows: k ? [[k.b[0].slice(0, 2), k.b[0].slice(2, 4), GREEN]] : [] });
-    say(k ? 'Rookie error' : i ? `Move ${(i + 1) >> 1}` : 'The start', k ? `${k.x} The green arrow was better.` : '', [['Back', () => { if (i) i--; draw(); }], ['Forward', () => { if (i < f.length - 1) i++; draw(); }, nx ? 0 : 1], ...(nx ? [['Next error', () => { i = +nx; draw(); }, 1]] : [])], k ? 'bad' : '');
+    say(k ? 'Rookie Error' : i ? `Move ${(i + 1) >> 1}` : 'The start', k ? `${k.x} The green arrow was better.` : '', [['Back', () => { if (i) i--; draw(); }], ['Forward', () => { if (i < f.length - 1) i++; draw(); }, nx ? 0 : 1], ...(nx ? [['Next error', () => { i = +nx; draw(); }, 1]] : [])], k ? 'bad' : '');
   }; draw();
 }
 
@@ -364,7 +364,7 @@ const avg = l => l.reduce((s, g) => s + g.err, 0) / (l.length || 1), one = n => 
 const avgText = () => { const n = avg(S.games.slice(-5)); return `${one(n)} ${n === 1 ? 'error' : 'errors'} a game`; };
 function progress() {
   leave(); go('prog'); const box = el('div', { className: 'in' }), gs = S.games, add = (...a) => box.append(...a.filter(Boolean)), b = el('button', { className: 'pill', onclick: home, innerHTML: $('bHome').innerHTML });
-  add(el('div', { className: 'bar' }, b)); add(el('div', { className: 'big', textContent: gs.length ? one(avg(gs.slice(-5))) : '–' }), el('p', { textContent: gs.length ? `rookie errors a game, over your last ${Math.min(5, gs.length) === 1 ? 'game' : Math.min(5, gs.length)}` : 'Rookie errors a game. Play one and it fills in.' }));
+  add(el('div', { className: 'bar' }, b)); add(el('div', { className: 'big', textContent: gs.length ? one(avg(gs.slice(-5))) : '–' }), el('p', { textContent: gs.length ? `rookie errors a game, over your last ${Math.min(5, gs.length) === 1 ? 'game' : Math.min(5, gs.length)}` : 'Rookie Errors a game. Play one and it fills in.' }));
   if (gs.length > 1) { const l = gs.slice(-20), hi = Math.max(3, ...l.map(g => g.err)); add(el('div', { className: 'cols' }, ...l.map(g => { const i = el('i', { title: `${g.err}` }); i.style.height = Math.max(3, g.err / hi * 100) + '%'; if (g.res === 1) i.className = 'won'; return i; })), el('p', { className: 'cap', textContent: 'Each bar is a game, newest on the right. Brighter ones you won.' })); }
   const cnt = {}; gs.slice(-20).forEach(g => g.k.filter(k => k.l >= STOP).forEach(k => (cnt[k.t] = (cnt[k.t] || 0) + 1))); const tp = Object.entries(cnt).filter(x => x[0] !== 'quiet').sort((x, y) => y[1] - x[1]);
   if (tp.length) { add(el('h2', { textContent: 'What catches you out' })); for (const [t, n] of tp) { const i = el('i'); i.style.width = n / tp[0][1] * 100 + '%'; add(el('div', { className: 'leak' }, el('span', { textContent: TYPES[t] }), el('b', { textContent: n }), i)); } }

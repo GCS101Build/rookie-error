@@ -1,4 +1,4 @@
-# Rookie error
+# Rookie Error
 
 A 3D chess game that teaches by showing. When you blunder, the board tips into 3D, their piece knocks yours over, and you get to rewind.
 

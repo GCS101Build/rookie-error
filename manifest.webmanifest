@@ -1,6 +1,6 @@
 {
- "name": "Rookie error",
- "short_name": "Rookie error",
+ "name": "Rookie Error",
+ "short_name": "Rookie Error",
  "description": "A 3D chess game that shows you your mistakes, then lets you rewind.",
  "start_url": "./",
  "scope": "./",
