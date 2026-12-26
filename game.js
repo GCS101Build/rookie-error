@@ -370,7 +370,7 @@ function progress() {
   if (tp.length) { add(el('h2', { textContent: 'What catches you out' })); for (const [t, n] of tp) { const i = el('i'); i.style.width = n / tp[0][1] * 100 + '%'; add(el('div', { className: 'leak' }, el('span', { textContent: TYPES[t] }), el('b', { textContent: n }), i)); } }
   if (gs.length) { add(el('h2', { textContent: 'Games' })); for (const g of gs.slice(-12).reverse()) add(el('button', { className: 'gm', onclick: () => replay(g) }, el('b', { textContent: g.res === 1 ? 'Won' : g.res ? 'Drew' : 'Lost' }), el('span', { textContent: `${FOES[g.foe][0]}, ${g.err} ${g.err === 1 ? 'error' : 'errors'}` }), el('em', { textContent: new Date(g.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }))); }
   const t = el('button', { className: 'alt', textContent: S.sound ? 'On' : 'Off', onclick: () => { S.sound = !S.sound; t.textContent = S.sound ? 'On' : 'Off'; save(); snd.good(); } }); add(el('div', { className: 'set' }, 'Sound', t));
-  const sm = el('small'); sm.append('Chess engine: ', el('a', { href: 'https://github.com/nmrugg/stockfish.js', textContent: 'Stockfish', style: 'color:inherit' }), ', free software under the GPL. 3D by three.js.'); add(sm); $('prog').replaceChildren(box); $('prog').scrollTop = 0;
+  $('prog').replaceChildren(box); $('prog').scrollTop = 0;
 }
 
 /* ---------- start ---------- */
