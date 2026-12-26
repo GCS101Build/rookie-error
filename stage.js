@@ -113,7 +113,7 @@ export async function createStage(canvas) {
   const N = 34, chips = new T.InstancedMesh(new T.BoxGeometry(.045, .02, .07), new T.MeshStandardMaterial({ roughness: .6 }), N); chips.castShadow = true; chips.visible = false; chips.frustumCulled = false; root.add(chips); let fly = [];
 
   /* ---------- the line-up ---------- */
-  const H = mkScene(3.1, -4, 7, 5, 6), GAP = 1.5, heroes = HEROES.map((h, i) => {
+  const H = mkScene(3.1, -4, 7, 5, 6), GAP = 1.3, heroes = HEROES.map((h, i) => {
     const g = new T.Group(), m = new T.Mesh(GEO[h.k], mat(h)); m.castShadow = m.receiveShadow = true; m.scale.set(1.12, 1.3, 1.12); m.position.y = .12; g.add(m);
     const tile = new T.Mesh(new T.CylinderGeometry(.56, .6, .12, 72), mat({ a: '#2b1a12', b: '#120a07', kind: 'wood', rough: .3 })); tile.position.y = .06; tile.castShadow = tile.receiveShadow = true; g.add(tile);
     const sh = new T.Mesh(flatPlane, new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.scale.setScalar(1.9); sh.position.y = .002; g.add(sh);
@@ -152,7 +152,13 @@ export async function createStage(canvas) {
     return { x: mixN(bx, ax, k * Math.min(1, 2.4 / len)), y: .3, z: mixN(bz, az, k * Math.min(1, 2.4 / len)), az: near(best.z, V.az), el: Math.min(.82, .38 + best.bad * .07), f, d: wide / (2 * tan(f) * Math.min(1.25, W / Hh)), cx: W / 2, cy: Hh * (W > Hh ? .5 : .42) };
   }
   const near = (a, b) => b + Math.atan2(Math.sin(a - b), Math.cos(a - b)); // the short way round
-  function hall() { const w = W > Hh ? 4.6 : 1.95, f = 26; return { x: at * GAP + (W > Hh ? -.9 : 0), y: .7, z: 0, az: 0, el: .13, f, d: w / (2 * tan(f) * (W / Hh)), cx: W / 2, cy: Hh * (W > Hh ? .47 : .415) }; }
+  let gapT = 90, gapB = 0; const TALL = [1.08, 1.32, 1.32, 1.2, 1.32, 1.42]; // how high each one stands, plinth included
+  function hall() {
+    const f = 26, el = .13; if (W > Hh) return { x: at * GAP - .9, y: .7, z: 0, az: 0, el, f, d: 4.6 / (2 * tan(f) * (W / Hh)), cx: W / 2, cy: Hh * .47 };
+    // stand the plinth just above the name, and make the piece as big as the space allows
+    const i = Math.max(0, Math.min(5, at)), a = Math.floor(i), h = mixN(TALL[a], TALL[Math.min(5, a + 1)], i - a), bot = gapB || Hh * .6, k = Math.min(W / 1.46, (bot - gapT - 26) / (h + .1)), y = .7;
+    return { x: at * GAP, y, z: 0, az: 0, el, f, d: Hh / k / (2 * tan(f)), cx: W / 2, cy: bot - 14 - (y * Math.cos(el) + .6 * Math.sin(el)) * k };
+  }
 
   /* ---------- time ---------- */
   let anims = [], mode = 'off', shake = 0, clock = 0, raf = 0, tape = null;
@@ -214,7 +220,7 @@ export async function createStage(canvas) {
     dim(s, ms = 900) { const [x, z] = pos(s), a = house; spot.position.set(x - 3, 9, z + 3); spot.target.position.set(x, 0, z); return run(ms, t => lights(mixN(a, 0, t))); }, undim(ms = 700) { const a = house; return run(ms, t => lights(mixN(a, 1, t))); },
     manual: false, V, resize, setLook, sync, setMarks, strike, rewind, hit, lineup, stop, step, draw, go, run,
     record() { tape = []; for (const m of men) m.moved = false; },
-    place(r) { rect = r; }, touch() { dirty = true; },
+    place(r) { rect = r; }, room(a, b) { gapT = a; gapB = b; dirty = true; }, touch() { dirty = true; },
     hall() { chips.visible = false; start('hall'); }, pickHero(i, now) { want = i; if (now) at = i; }, drift(d) { want = d; },
     fromFlat(flip) { anims = []; lights(1); Object.assign(V, flat(flip)); fly = []; chips.visible = false; start('board'); }, flat, tilt, closeUp,
     async topple(s, flip) { const k = men.find(m => m.s === s); if (!k) return; const [x, z] = pos(s), dz = flip ? -1 : 1; await go({ x, y: .3, z, az: V.az + .5, el: .72, d: 4.2 / (2 * tan(30) * Math.min(1.25, W / Hh)), f: 30, cx: W / 2, cy: Hh * .42 }, 1300); await fall(k, .5, dz * .6, 1500, .35); },

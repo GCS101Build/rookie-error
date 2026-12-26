@@ -2,6 +2,7 @@
 <html lang="en-GB" data-look="club">
 <head>
 <meta charset="utf-8">
+<script>if (navigator.standalone) document.documentElement.classList.add('app')</script>
 <title>Rookie error</title>
 <meta name="description" content="A 3D chess game that teaches you by showing what goes wrong. You swipe between six opponents, from the Pawn to the King, each a turning 3D chess piece, and play them one by one. When you blunder, the board tips into 3D, their piece knocks yours over, and you rewind time to try again. Also known as a chess trainer or chess coach.">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
@@ -25,6 +26,10 @@ html{touch-action:manipulation}
 [data-look=park]{--bg:#e3b23c;--card:#f7e9c6;--ink:#1c2b36;--soft:#4f4a34;--key:#a5191a;--on:#fff4dc;--line:#1c2b3633;--bad:#8f1213;--good:#1f5232;color-scheme:light}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
+/* opened from the Home Screen, an iPhone starts the page one status bar short unless the page itself is a full screen tall */
+:root{--H:100dvh}
+@media (display-mode:standalone){:root{--H:100vh}html,body{height:100vh}}
+.app{--H:100vh}.app,.app body{height:100vh}
 body{background:var(--bg);color:var(--ink);font:500 16px/1.4 Figtree,system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none;transition:background .5s}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;min-height:44px;padding:0}
 button:focus-visible{outline:3px solid var(--key);outline-offset:2px}
@@ -66,15 +71,17 @@ body{transition:--hb .6s,--hi .4s,background .5s}
 </div></main>
 
 <style>
+#table{--free:calc(var(--H) - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom));--s:min(100vw,var(--free),720px);}
 #table .in{height:100%;display:flex;flex-direction:column;align-items:center}
 #table .in>*{transition:opacity .25s}.cine #table .in>*{opacity:0;pointer-events:none}
+#table .bar{margin-bottom:clamp(0px,calc((var(--free) - var(--s))/3),44px)}
 .bar{width:100%;display:flex;align-items:center;gap:12px;padding:4px 12px;min-height:52px}
 .pill{display:flex;align-items:center;gap:7px;font-weight:700;padding:0 14px 0 11px;border-radius:12px;background:var(--card);border:1.5px solid var(--line);flex:none}
 #label{flex:1;text-align:right;font-weight:700;font-size:15px}
 #lives{display:flex;align-items:center;gap:5px;font-weight:700;font-size:15px}#lives span{margin-right:4px}#lives svg{width:24px;height:24px;display:block}#lives i{color:var(--key);transition:.4s}#lives .used{opacity:.22;transform:rotate(-180deg) scale(.8);color:var(--ink)}
-.took{height:clamp(28px,5.4dvh,42px);width:min(100%,720px);padding:0 14px;display:flex;align-items:center;flex:none}
+.took{height:clamp(28px,calc(var(--H)*.054),42px);width:min(100%,720px);padding:0 14px;display:flex;align-items:center;flex:none}
 .took b{font-weight:700;font-size:16px;margin-right:12px;white-space:pre}.took img{height:25px;margin-right:-9px}
-#board{--free:calc(100dvh - 250px - env(safe-area-inset-top) - env(safe-area-inset-bottom));--s:min(100vw,var(--free),720px);position:relative;width:var(--s);height:var(--s);flex:none;background:var(--wood) center/100% 100%;touch-action:none;box-shadow:0 10px 30px #0005}
+#board{position:relative;width:var(--s);height:var(--s);flex:none;background:var(--wood) center/100% 100%;touch-action:none;box-shadow:0 10px 30px #0005}
 #board.gone{opacity:0!important}
 #board .sq{position:absolute;width:12.5%;height:12.5%;min-height:0;border-radius:0}#board .sq:focus-visible{outline-offset:-3px;z-index:1}
 #board .sq::before{content:attr(data-r);position:absolute;left:3px;top:0;font:700 11px/1.3 Figtree,sans-serif;color:var(--co)}
@@ -94,7 +101,7 @@ body{transition:--hb .6s,--hi .4s,background .5s}
 #tools .key{background:var(--key);color:var(--on);border-color:transparent}
 @media(min-width:900px) and (min-height:520px){
 #table .in{display:grid;grid-template-columns:auto minmax(280px,400px);grid-template-rows:52px 36px auto 36px 1fr;column-gap:36px;justify-content:center;align-content:center;padding:16px}
-#board{--s:min(calc(100dvh - 164px),62vw);grid-column:1;grid-row:3}#tkA{grid-column:1;grid-row:2}#table .bar{grid-column:1;grid-row:1}#tkB{grid-column:1;grid-row:4}
+#board{--s:min(calc(var(--H) - 164px),62vw);grid-column:1;grid-row:3}#tkA{grid-column:1;grid-row:2}#table .bar{grid-column:1;grid-row:1;margin-bottom:0}#tkB{grid-column:1;grid-row:4}
 #say{grid-column:2;grid-row:3;padding:0 0 14px;align-self:end}#say h2{font-size:38px}#tools{grid-column:2;grid-row:4/6;align-self:start;padding:0}}
 </style>
 <section id="table" class="view" hidden><div class="in">

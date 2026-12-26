@@ -174,14 +174,16 @@ async function up(id) { if (E.up) return true; await Promise.race([E.ready, (asy
 let foe = 0;
 const open = () => Math.min(6, Math.max(2, S.beat.findLastIndex(n => n > 0) + 2)); // the first two are always there
 function home() {
-  leave(); go('home'); if (S.cur) foe = S.cur.foe; if (stage) { stage.lineup(open()); stage.pickHero(foe, true); stage.hall(); $('stage').classList.add('on'); } meet(foe);
+  leave(); go('home'); if (S.cur) foe = S.cur.foe; if (stage) { stage.resize(); stage.lineup(open()); stage.pickHero(foe, true); stage.hall(); $('stage').classList.add('on'); } meet(foe);
 }
+const room = () => { if (stage && !$('home').hidden) stage.room($('saved') ? $('saved').getBoundingClientRect().bottom : 90, $('foe').getBoundingClientRect().top); };
 function meet(i) {
   foe = Math.max(0, Math.min(5, i)); const f = FOES[foe], lock = foe >= open(), n = S.beat[foe], mineNow = S.cur && S.cur.foe === foe, d = S.mist.filter(m => m.due <= Date.now()).length;
   const st = document.body.style; st.setProperty('--hb', f[3]); st.setProperty('--hi', f[4]); if (stage) { stage.lineup(open()); stage.pickHero(foe); }
   $('foe').textContent = f[0]; $('line').textContent = lock ? `Beat ${the(foe - 1)} first` : mineNow ? `Move ${(S.cur.mv.length >> 1) + 1} of your game` : n ? `Beaten ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'}` : 'Not beaten yet';
   $('dots6').replaceChildren(...FOES.map((x, k) => { const b = el('button', { ariaLabel: x[0], onclick: () => meet(k), className: S.beat[k] ? 'won' : '' }, el('i')); if (k === foe) b.setAttribute('aria-current', 'true'); return b; }));
   $('homeGo').replaceChildren(...(lock ? [button([`Play ${the(open() - 1)}`, () => { meet(open() - 1); }, 1])] : mineNow ? [button(['Carry on', () => play(), 1]), button(['Start again', () => play(foe)])] : [button(['Play', () => start(foe), 1])]));
+  requestAnimationFrame(room); document.fonts?.ready.then(room);
   $('homeTwo').replaceChildren(button(['Practice', () => practise(), 0, d ? `${d} to put right` : 'Six quick puzzles']), button(['Progress', () => progress(), 0, S.games.length ? avgText() : 'Nothing yet']));
 }
 function start(i) {
@@ -374,5 +376,6 @@ function progress() {
 /* ---------- start ---------- */
 dress('club'); home();
 import('./stage.js').then(m => m.createStage($('stage'))).then(s => { stage = s; if (!$('home').hidden) home(); else { if (!$('table').hidden && G && G.id === run) gameTools(); } document.body.classList.add('has3d'); }).catch(e => { console.warn('no 3D', e); document.body.classList.add('no3d'); });
-addEventListener('resize', () => { if (stage) { stage.resize(); stage.place(rect()); if (three) Object.assign(stage.V, stage.tilt(B.flip)); } if (B.g) paint(); });
+const refit = () => { if (stage) { stage.resize(); stage.place(rect()); room(); if (three) Object.assign(stage.V, stage.tilt(B.flip)); } if (B.g) paint(); };
+addEventListener('resize', refit); new ResizeObserver(refit).observe($('stage')); // the screen can settle a moment after opening
 if (/^(localhost|127\.)/.test(location.hostname)) window.T = { get S() { return S; }, B, E, get G() { return G; }, get stage() { return stage; }, get run() { return run; }, get three() { return three; }, play, home, meet, progress, practise, replay, fix, finish, save };
