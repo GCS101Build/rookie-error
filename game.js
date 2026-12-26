@@ -7,13 +7,12 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
 const START = new Chess().fen(), DAY = 864e5;
 const STOP = 15;            // winning chances lost before a slip counts as a rookie error
 const GAPS = [1, 3, 7, 21]; // days until a solved mistake comes back
-const REWINDS = 3;
+const REWINDS = 1; // one second chance a game
 
 /* ---------- who you play ---------- */
-// name, strength, chess set, home screen colour, light text or dark
-const FOES = [
-  ['The Pawn', 400, 'club', '#17503b', '#fbf0da'], ['The Knight', 575, 'club', '#d79a3f', '#23130b'], ['The Bishop', 775, 'park', '#1f5b73', '#fbf6ea'],
-  ['The Rook', 1000, 'park', '#ead9ba', '#2b1a12'], ['The Queen', 1300, 'marble', '#eab39b', '#0c2f25'], ['The King', 1700, 'marble', '#7a1717', '#ffe9c2'],
+const FOES = [ // name, strength, chess set, home screen colour: always dark enough for cream lettering
+  ['The Pawn', 400, 'club', '#17573f'], ['The Knight', 575, 'club', '#9c3a22'], ['The Bishop', 775, 'park', '#1b4f6b'],
+  ['The Rook', 1025, 'park', '#7d5412'], ['The Queen', 1300, 'marble', '#5e1f3a'], ['The King', 1500, 'marble', '#1f5f5a'],
 ];
 const the = i => FOES[i][0].replace('The', 'the');
 const INK = { club: ['#4b2a18', '#efd3a0'], marble: ['#2f5f4f', '#f6f2ea'], park: ['#3c5463', '#f3ead3'] };
@@ -23,7 +22,18 @@ const KEY = 'rookie.v2';
 const fresh = () => ({ v: 2, at: 0, pr: 600, beat: [0, 0, 0, 0, 0, 0], tally: null, games: [], mist: [], seen: [], cur: null, sound: true, three: false });
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) S = { ...fresh(), ...s }; } catch {}
-function save() { S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
+let remote = null, saveT = 0, writing = false, dirty = false;
+function save() { S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} dirty = true; clearTimeout(saveT); saveT = setTimeout(push, 1500); }
+async function push() { if (!remote || writing || !dirty) return; writing = true; dirty = false; try { await remote.set({ json: JSON.stringify(S), at: S.at }); } catch {} writing = false; if (dirty) setTimeout(push, 1500); }
+async function link() {
+  try {
+    const [db, user] = await Promise.all([claude.use('db'), claude.use('user')]); if (!db || !user) return; const id = await user.id(); if (!id) return;
+    const doc = db.doc(`data/users/${id}/progress`), snap = await doc.get();
+    if (snap.exists) { const d = snap.data(); if (d.at > S.at) { S = { ...fresh(), ...JSON.parse(d.json) }; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} if (!$('home').hidden) home(); } }
+    else if (snap.metadata && snap.metadata.fromCache) return;
+    remote = doc; if (S.at && !(snap.exists && snap.data().at >= S.at)) { dirty = true; push(); }
+  } catch {}
+}
 
 /* ---------- sound: wood on wood, made on the spot ---------- */
 let ac = null; addEventListener('pointerdown', () => { try { ac = ac || new AudioContext(); if (ac.state === 'suspended') ac.resume(); } catch {} }, true);
@@ -177,17 +187,17 @@ const tally = () => S.tally || (S.tally = FOES.map((_, i) => { const l = S.games
 const pct = ([w, n]) => Math.round(w / n * 100) + '%', games = n => `${n} ${n === 1 ? 'game' : 'games'}`;
 const open = () => Math.min(6, Math.max(2, S.beat.findLastIndex(n => n > 0) + 2)); // the first two are always there
 function home() {
-  leave(); go('home'); if (S.cur) foe = S.cur.foe; if (stage) { stage.resize(); stage.lineup(open()); stage.pickHero(foe, true); stage.hall(); $('stage').classList.add('on'); } meet(foe);
+  leave(); go('home'); if (S.cur) foe = S.cur.foe; if (stage) { stage.resize(); stage.pickHero(foe, true); stage.hall(); $('stage').classList.add('on'); } meet(foe);
 }
-const room = () => { if (stage && !$('home').hidden) stage.room($('saved') ? $('saved').getBoundingClientRect().bottom : 90, $('foe').getBoundingClientRect().top); };
+const room = () => { if (stage && !$('home').hidden) stage.room(($('saved') || $('logo')).getBoundingClientRect().bottom + ($('saved') ? 0 : 14), $('foe').getBoundingClientRect().top); };
 function meet(i) {
-  foe = Math.max(0, Math.min(5, i)); const f = FOES[foe], lock = foe >= open(), t = tally()[foe], mineNow = S.cur && S.cur.foe === foe, d = S.mist.filter(m => m.due <= Date.now()).length;
-  const st = document.body.style; st.setProperty('--hb', f[3]); st.setProperty('--hi', f[4]); if (stage) { stage.lineup(open()); stage.pickHero(foe); }
+  foe = Math.max(0, Math.min(5, i)); const f = FOES[foe], lock = foe >= open(), t = tally()[foe], mineNow = S.cur && S.cur.foe === foe;
+  const st = document.body.style; st.setProperty('--hb', f[3]); if (stage) stage.pickHero(foe);
   $('foe').textContent = f[0]; $('line').textContent = lock ? `Beat ${the(foe - 1)} first` : mineNow ? `Move ${(S.cur.mv.length >> 1) + 1} of your game` : t[1] ? `${pct(t)} won, ${games(t[1])}` : 'Not played yet';
   $('dots6').replaceChildren(...FOES.map((x, k) => { const b = el('button', { ariaLabel: x[0], onclick: () => meet(k), className: S.beat[k] ? 'won' : '' }, el('i')); if (k === foe) b.setAttribute('aria-current', 'true'); return b; }));
   $('homeGo').replaceChildren(...(lock ? [button([`Play ${the(open() - 1)}`, () => { meet(open() - 1); }, 1])] : mineNow ? [button(['Carry on', () => play(), 1]), button(['Start again', () => play(foe)])] : [button(['Play', () => start(foe), 1])]));
   requestAnimationFrame(room); document.fonts?.ready.then(room);
-  $('homeTwo').replaceChildren(button(['Practice', () => practise(), 0, d ? `${d} to put right` : 'Six quick puzzles']), button(['Progress', () => progress(), 0, S.games.length ? avgText() : 'Nothing yet']));
+  $('homeTwo').replaceChildren(button(['Practice', () => practise()]), button(['Stats', () => progress()]));
 }
 function start(i) {
   if (!S.cur || !S.cur.mv.length) return play(i); const a = $('ask');
@@ -207,7 +217,7 @@ $('bHome').onclick = () => home();
 let G = null;
 const lastOf = c => c.mv.length ? [c.mv[c.mv.length - 1].slice(0, 2), c.mv[c.mv.length - 1].slice(2, 4)] : [];
 const board = (o = {}) => show({ fen: G.g.fen(), flip: G.c.col === 'b', last: lastOf(G.c), mover: null, onMove: moved, ...o });
-function tokens() { const n = G ? REWINDS - G.c.rw : 0; $('lives').replaceChildren(...(G ? [el('span', { textContent: 'Rewinds' }), ...Array.from({ length: REWINDS }, (_, i) => el('i', { className: i < n ? '' : 'used', innerHTML: BACK }))] : [])); $('lives').ariaLabel = `${n} rewinds left`; }
+function tokens() { const n = G ? REWINDS - G.c.rw : 0; $('lives').replaceChildren(...(G ? [el('span', { textContent: 'Rewind' }), ...Array.from({ length: REWINDS }, (_, i) => el('i', { className: i < n ? '' : 'used', innerHTML: BACK }))] : [])); $('lives').ariaLabel = n > 0 ? 'One rewind left' : 'No rewind left'; }
 const BACK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.2 8.4A8 8 0 1 1 4 13" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M4.2 3.2v6h6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 async function play(i) {
   const id = leave(); go('table');
@@ -247,19 +257,19 @@ async function moved(m) {
 
 /* ---------- the rookie error: watch it happen, then take it back ---------- */
 async function moment(why, undo, keep) {
-  const { id, c } = G, was3 = three, left = REWINDS - c.rw, box = $('moment'); busy = true;
+  const { id, c } = G, was3 = three, box = $('moment'); busy = true;
   const words = (title, text, acts) => { $('mTitle').textContent = title; $('mText').textContent = text; $('mActs').replaceChildren(...acts.map(button)); };
   const g = new Chess(G.g.fen()), flip = c.col === 'b';
   if (!stage || still.matches) { // no 3D here: show the same thing with an arrow
     busy = false; const r = why.reply; B.arrows = r ? [[r.slice(0, 2), r.slice(2, 4), RED]] : []; paint();
-    return say('Rookie Error', why.text, [['Rewind', async () => { await undo(); tokens(); board(); turn(); }, 1, `${left} left`], ['Risk it', keep]], 'bad');
+    return say('Rookie Error', why.text, [['Rewind', async () => { await undo(); tokens(); board(); turn(); }, 1, 'One a game'], ['Risk it', keep]], 'bad');
   }
-  await wait(was3 ? 500 : 260); if (id !== run) return; if (!was3) await lift(); three = false; stage.setMarks([]); stage.sync(list(g)); document.body.classList.add('cine'); box.hidden = false; box.className = ''; words('', '', []);
+  await wait(was3 ? 500 : 260); if (id !== run) return; if (!was3) await lift(); three = false; stage.setMarks([]); stage.sync(list(g)); document.body.classList.add('cine'); box.hidden = false; box.className = ''; $('mTitle').className = ''; words('', '', []);
   const home = was3 ? stage.tilt(flip) : null, ms = why.show.map(m => { const k = g.move(uci(m)); return k; });
   stage.dim(ms[0].to, 900); await stage.go(stage.closeUp(ms[0].from, ms[0].to, flip), 950); if (id !== run) return; stage.record();
   for (let i = 0; i < ms.length; i++) {
     const last = i === ms.length - 1; if (i) { stage.dim(ms[i].to, 500); await stage.go(stage.closeUp(ms[i].from, ms[i].to, flip), 550); if (id !== run) return; }
-    await stage.strike(ms[i], h => { h ? snd.smash() : snd.move(); if (last) { box.className = 'hit'; $('mTitle').textContent = 'Rookie Error'; } }, 1.15); if (id !== run) return;
+    await stage.strike(ms[i], h => { h ? snd.smash() : snd.move(); if (last) { box.className = 'hit'; $('mTitle').innerHTML = $('logo').innerHTML; $('mTitle').classList.add('fell'); } }, 1.15); if (id !== run) return;
   }
   if (!ms[ms.length - 1].captured) stage.setMarks(why.hit.map(s => [s, '#ff3a20']));
   const back = async () => {
@@ -268,7 +278,7 @@ async function moment(why, undo, keep) {
   };
   const on = async () => { if (id !== run || box.className === 'tape') return; box.hidden = true; document.body.classList.remove('cine'); stage.setMarks([]); stage.undim(500); stage.sync(list(G.g)); await settleDown(); if (id !== run) return; G.risk = why.reply; keep(); };
   const settleDown = async () => { if (was3) { stage.sync(list(G.g)); await stage.go(home, 700); three = true; } else await land(); busy = false; };
-  $('mText').textContent = why.text; $('mActs').replaceChildren(...[['Rewind', back, 1, `${left} left`], ['Risk it', on, 0, 'They may miss it']].map(button)); box.className = 'hit talk';
+  $('mText').textContent = why.text; $('mActs').replaceChildren(...[['Rewind', back, 1, 'One a game'], ['Risk it', on, 0, 'They may miss it']].map(button)); box.className = 'hit talk';
 }
 const TIP = { loose: 'Before you let go, check nothing of theirs can take it.', fork: 'Look at where their knights and queen can land.', tactic: 'Ask yourself what they’ll do next.', allowed: 'Look after your king first.' };
 
@@ -301,7 +311,7 @@ async function finish() {
   const acts = [...(bad.length ? [['Put it right', () => fix(game), 1, `${bad.length} ${bad.length === 1 ? 'move' : 'moves'} to look at`]] : more ? [[`Play ${the(next)}`, () => play(next), 1]] : []), ['Play again', () => play(c.foe), bad.length || more ? 0 : 1], ['Home', () => { S.cur = null; foe = more ? next : c.foe; home(); }]];
   won ? snd.win() : mate ? snd.lose() : 0;
   if (!stage || !mate || still.matches) return say(title, text, acts, won ? 'good' : '');
-  busy = true; const king = g.findPiece({ type: 'k', color: g.turn() })[0]; if (!three) await lift(); three = false; stage.sync(list(g)); stage.setMarks([]); document.body.classList.add('cine'); $('moment').hidden = false; $('moment').className = ''; $('mTitle').textContent = ''; $('mText').textContent = ''; $('mActs').replaceChildren();
+  busy = true; const king = g.findPiece({ type: 'k', color: g.turn() })[0]; if (!three) await lift(); three = false; stage.sync(list(g)); stage.setMarks([]); document.body.classList.add('cine'); $('moment').hidden = false; $('moment').className = ''; $('mTitle').className = ''; $('mTitle').textContent = ''; $('mText').textContent = ''; $('mActs').replaceChildren();
   stage.dim(king, 1200); await stage.topple(king, c.col === 'b'); if (id !== run) return; snd.smash(); $('mTitle').textContent = title; $('mText').textContent = text; $('mActs').replaceChildren(...acts.map(button)); $('moment').className = 'hit talk' + (won ? ' won' : ''); busy = false; stage.orbit();
 }
 const moments = g => { const s = new Set(); return g.k.filter(k => k.l >= 12).sort((a, b) => b.l - a.l).filter(k => !s.has(k.f) && s.add(k.f)).slice(0, 3).sort((a, b) => a.p - b.p); };
@@ -364,7 +374,6 @@ function replay(game) {
 
 /* ---------- progress ---------- */
 const avg = l => l.reduce((s, g) => s + g.err, 0) / (l.length || 1), one = n => (Math.round(n * 10) / 10).toString();
-const avgText = () => { const n = avg(S.games.slice(-5)); return `${one(n)} ${n === 1 ? 'error' : 'errors'} a game`; };
 function progress() {
   leave(); go('prog'); const box = el('div', { className: 'in' }), gs = S.games, add = (...a) => box.append(...a.filter(Boolean)), b = el('button', { className: 'pill', onclick: home, innerHTML: $('bHome').innerHTML });
   add(el('div', { className: 'bar' }, b)); add(el('div', { className: 'big', textContent: gs.length ? one(avg(gs.slice(-5))) : '–' }), el('p', { textContent: gs.length ? `rookie errors a game, over your last ${Math.min(5, gs.length) === 1 ? 'game' : Math.min(5, gs.length)}` : 'Rookie errors a game. Play one and it fills in.' }));
@@ -379,8 +388,11 @@ function progress() {
 }
 
 /* ---------- start ---------- */
-dress('club'); home();
+dress('club'); home(); link();
 import('./stage.js').then(m => m.createStage($('stage'))).then(s => { stage = s; if (!$('home').hidden) home(); else { if (!$('table').hidden && G && G.id === run) gameTools(); } document.body.classList.add('has3d'); }).catch(e => { console.warn('no 3D', e); document.body.classList.add('no3d'); });
 const refit = () => { if (stage) { stage.resize(); stage.place(rect()); room(); if (three) Object.assign(stage.V, stage.tilt(B.flip)); } if (B.g) paint(); };
 addEventListener('resize', refit); new ResizeObserver(refit).observe($('stage')); // the screen can settle a moment after opening
+window.claude?.hot?.snapshot?.(() => ({ on: !$('table').hidden && !!S.cur && G && G.id === run }));
+const boot = d => { if (d && d.on && S.cur) play(); };
+window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
 if (/^(localhost|127\.)/.test(location.hostname)) window.T = { get S() { return S; }, B, E, get G() { return G; }, get stage() { return stage; }, get run() { return run; }, get three() { return three; }, play, home, meet, progress, practise, replay, fix, finish, save };

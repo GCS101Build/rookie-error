@@ -37,20 +37,26 @@ const SETS = {
   park: { w: { a: '#f7ecd0', b: '#efdfba', rough: .3 }, b: { a: '#b31b1d', b: '#8c1013', rough: .22, coat: 1 }, frame: '#22313c' },
   marble: { w: { a: '#f6f2ea', b: '#b9b2a6', kind: 'marble', rough: .2 }, b: { a: '#12503d', b: '#6fa08d', kind: 'marble', rough: .16 }, frame: '#e9e3d8' },
 };
-// the six opponents, each in its own material
-const HEROES = [
-  { k: 'p', a: '#efcf9a', b: '#c98f4c', kind: 'wood', rough: .36 },
-  { k: 'n', a: '#4a2b1e', b: '#170c08', kind: 'wood', rough: .24, coat: 1 },
-  { k: 'b', a: '#f5f1e9', b: '#9d968a', kind: 'marble', rough: .16, coat: 1 },
-  { k: 'r', a: '#e07a4a', b: '#c25c34', metal: 1, rough: .28, coat: .2, env: 1.6 },
-  { k: 'q', a: '#0b6b4c', b: '#074431', rough: .06, coat: 1, env: 2.2 },
-  { k: 'k', a: '#ffd061', b: '#f0b53c', metal: 1, rough: .2, coat: .3, env: 1.7 },
-];
+// the six opponents: white, black, white, black, white, black
+const ORDER = ['p', 'n', 'b', 'r', 'q', 'k'];
+// polished marble with veins that run through it, or gold; "ao" is how much light reaches each crease
+function fine({ a, b, gold, rough, env = 1.25 }) {
+  const m = new T.MeshPhysicalMaterial({ color: '#fff', roughness: rough, metalness: gold ? 1 : 0, clearcoat: gold ? .25 : 1, clearcoatRoughness: .05, envMapIntensity: env }), A = new T.Color(a), Bc = new T.Color(b);
+  m.onBeforeCompile = s => {
+    s.uniforms.cA = { value: A }; s.uniforms.cB = { value: Bc };
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;attribute float ao;varying float vAo;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj=position;vAo=ao;');
+    const pat = gold ? 'float k=0.;' : 'vec3 p=vObj*vec3(1.5,1.1,1.5)+3.;float w=fbm(p*1.5);float w2=fbm(p*4.+5.);float v=abs(fbm(p*1.1+w*1.7)-.48+(w2-.5)*.05);float v2=abs(fbm(p*2.3+w*2.2+9.)-.5);float g=smoothstep(.36,.62,w2);float k=(1.-smoothstep(.0,.0045+.011*g,v))*(.45+.55*g)+(1.-smoothstep(.0,.006,v2))*.3*g;k=clamp(k,0.,1.);';
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;uniform vec3 cA;uniform vec3 cB;' + NOISE)
+      .replace('#include <color_fragment>', `#include <color_fragment>\n${pat}\ndiffuseColor.rgb=mix(cA,cB,k);`)
+      .replace('#include <aomap_fragment>', 'float oc=vAo*vAo;reflectedLight.indirectDiffuse*=oc;reflectedLight.indirectSpecular*=mix(.12,1.,oc);reflectedLight.directDiffuse*=mix(.45,1.,vAo);reflectedLight.directSpecular*=mix(.4,1.,vAo);\n#ifdef USE_CLEARCOAT\nclearcoatSpecularIndirect*=mix(.1,1.,oc);\n#endif');
+  };
+  m.customProgramCacheKey = () => 'fine' + !!gold; return m;
+}
 
 export async function createStage(canvas) {
   const R = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
   R.toneMapping = T.NeutralToneMapping; R.toneMappingExposure = 1.05; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap; R.setClearColor(0, 0);
-  const raw = await (await fetch('pieces.json')).json(), GEO = {};
+  const [raw, big] = await Promise.all(['pieces.json', 'heroes.json'].map(async f => (await fetch(f)).json())), GEO = {};
   const dec = (s, C) => new C(Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer);
   for (const k in raw) {
     const g = new T.BufferGeometry(), p = dec(raw[k].p, Int16Array), n = dec(raw[k].n, Int8Array);
@@ -113,16 +119,22 @@ export async function createStage(canvas) {
   const N = 34, chips = new T.InstancedMesh(new T.BoxGeometry(.045, .02, .07), new T.MeshStandardMaterial({ roughness: .6 }), N); chips.castShadow = true; chips.visible = false; chips.frustumCulled = false; root.add(chips); let fly = [];
 
   /* ---------- the line-up ---------- */
-  const H = mkScene(3.1, -4, 7, 5, 6), GAP = 1.3, heroes = HEROES.map((h, i) => {
-    const g = new T.Group(), m = new T.Mesh(GEO[h.k], mat(h)); m.castShadow = m.receiveShadow = true; m.scale.set(1.12, 1.3, 1.12); m.position.y = .12; g.add(m);
-    const tile = new T.Mesh(new T.CylinderGeometry(.56, .6, .12, 72), mat({ a: '#2b1a12', b: '#120a07', kind: 'wood', rough: .3 })); tile.position.y = .06; tile.castShadow = tile.receiveShadow = true; g.add(tile);
-    const sh = new T.Mesh(flatPlane, new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.scale.setScalar(1.9); sh.position.y = .002; g.add(sh);
-    g.position.x = i * GAP; H.add(g); return { g, m, on: m.material };
+  const H = mkScene(3.4, -4, 7, 5, 5), GAP = 1.12; H.environmentIntensity = 1;
+  const rim = new T.DirectionalLight('#ffe3b8', 2.6); H.add(rim, rim.target);
+  const IVORY = fine({ a: '#f8f3ea', b: '#9a8f80', rough: .16 }), JET = fine({ a: '#0b0b0d', b: '#d8b56a', rough: .1, env: 1.7 }), GOLD = fine({ a: '#ffcb62', b: '#ffcb62', gold: 1, rough: .16, env: 1.55 });
+  const part = d => { const g = new T.BufferGeometry(), p = dec(d.p, Int16Array), n = dec(d.n, Int8Array), a = dec(d.a, Uint8Array); g.setAttribute('position', new T.BufferAttribute(Float32Array.from(p, v => v / 16000), 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from(n, v => v / 120), 3)); g.setAttribute('ao', new T.BufferAttribute(Float32Array.from(a, v => v / 255), 1)); g.setIndex(new T.BufferAttribute(dec(d.i, Uint16Array), 1)); return g; };
+  const lit = g => { g.setAttribute('ao', new T.BufferAttribute(new Float32Array(g.attributes.position.count).fill(1), 1)); return g; };
+  const turned = lit(new T.LatheGeometry([[0, 0], [.5, 0], [.515, .012], [.515, .05], [.49, .062], [.455, .078], [.448, .12], [.44, .132], [0, .132]].map(p => new T.Vector2(...p)), 128)), hoop = lit(new T.TorusGeometry(.468, .0085, 14, 128).rotateX(Math.PI / 2));
+  const heroes = ORDER.map((k, i) => {
+    const g = new T.Group(), m = new T.Group(), white = i % 2 === 0; for (const [d, x] of [[big[k].b, white ? IVORY : JET], [big[k].t, GOLD]]) { const e = new T.Mesh(part(d), x); e.castShadow = e.receiveShadow = true; m.add(e); } m.position.y = .13; g.add(m);
+    const base = new T.Mesh(turned, white ? JET : IVORY), hp = new T.Mesh(hoop, GOLD); hp.position.y = .07; base.castShadow = base.receiveShadow = true; g.add(base, hp);
+    const sh = new T.Mesh(flatPlane, new T.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false })); sh.scale.setScalar(1.55); sh.position.y = .003; g.add(sh); g.position.x = i * GAP; H.add(g); return { g, m, k };
   });
-  const hidden = new T.MeshPhysicalMaterial({ color: '#0d0f0e', roughness: .5, clearcoat: .4, envMapIntensity: .35 });
-  const hf = new T.Mesh(new T.PlaneGeometry(80, 40).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: .4 })); hf.receiveShadow = true; H.add(hf);
+  // a chessboard floor that fades into the colour behind it
+  const tilesM = new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: 0 } }, vertexShader: 'varying vec2 p;void main(){p=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'varying vec2 p;uniform float c;void main(){vec2 q=(p-vec2(c,0.))/.56+vec2(.5);vec2 f=floor((p)/.56+.5);float d=mod(f.x+f.y,2.);float r=length((p-vec2(c,-.35))*vec2(1.,.8));float a=smoothstep(2.6,.3,r)*smoothstep(.95,.35,p.y);gl_FragColor=vec4(vec3(d),a*mix(.26,.13,d));}' });
+  const tiles = new T.Mesh(new T.PlaneGeometry(26, 14).rotateX(-Math.PI / 2), tilesM); tiles.position.y = .001; H.add(tiles);
+  const hf = new T.Mesh(new T.PlaneGeometry(80, 40).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: .34 })); hf.position.y = .002; hf.receiveShadow = true; H.add(hf);
   let at = 0, want = 0, spin = 0;
-  const lineup = open => heroes.forEach((h, i) => { h.m.material = i < open ? h.on : hidden; });
 
   /* ---------- camera ---------- */
   let rect = { x: 0, y: 0, w: 400, h: 400 }, W = 1, Hh = 1;
@@ -152,12 +164,12 @@ export async function createStage(canvas) {
     return { x: mixN(bx, ax, k * Math.min(1, 2.4 / len)), y: .3, z: mixN(bz, az, k * Math.min(1, 2.4 / len)), az: near(best.z, V.az), el: Math.min(.82, .38 + best.bad * .07), f, d: wide / (2 * tan(f) * Math.min(1.25, W / Hh)), cx: W / 2, cy: Hh * (W > Hh ? .5 : .42) };
   }
   const near = (a, b) => b + Math.atan2(Math.sin(a - b), Math.cos(a - b)); // the short way round
-  let gapT = 90, gapB = 0; const TALL = [1.08, 1.32, 1.32, 1.2, 1.32, 1.42]; // how high each one stands, plinth included
+  let gapT = 90, gapB = 0; const TALL = [.96, 1.32, 1.44, 1.05, 1.56, 1.82]; // how high each one stands, plinth included
   function hall() {
-    const f = 26, el = .13; if (W > Hh) return { x: at * GAP - .9, y: .7, z: 0, az: 0, el, f, d: 4.6 / (2 * tan(f) * (W / Hh)), cx: W / 2, cy: Hh * .47 };
+    const f = 26, el = .13; if (W > Hh) return { x: at * GAP - .9, y: .7, z: 0, az: 0, el, f, d: 4.2 / (2 * tan(f) * (W / Hh)), cx: W / 2, cy: Hh * .47 };
     // stand the plinth just above the name, and make the piece as big as the space allows
-    const i = Math.max(0, Math.min(5, at)), a = Math.floor(i), h = mixN(TALL[a], TALL[Math.min(5, a + 1)], i - a), bot = gapB || Hh * .6, k = Math.min(W / 1.46, (bot - gapT - 26) / (h + .1)), y = .7;
-    return { x: at * GAP, y, z: 0, az: 0, el, f, d: Hh / k / (2 * tan(f)), cx: W / 2, cy: bot - 14 - (y * Math.cos(el) + .6 * Math.sin(el)) * k };
+    const i = Math.max(0, Math.min(5, at)), a = Math.floor(i), h = mixN(TALL[a], TALL[Math.min(5, a + 1)], i - a), bot = gapB || Hh * .6, k = Math.min(W / 1.2, (bot - gapT - 34) / (h + .06)), y = .7;
+    return { x: at * GAP, y, z: 0, az: 0, el, f, d: Hh / k / (2 * tan(f)), cx: W / 2, cy: bot - 20 - (y * Math.cos(el) + .52 * Math.sin(el)) * k };
   }
 
   /* ---------- time ---------- */
@@ -172,7 +184,7 @@ export async function createStage(canvas) {
       fly.forEach((c, i) => { c.v.y -= 9 * s; c.p.addScaledVector(c.v, s); if (c.p.y < .02) { c.p.y = .02; c.v.multiplyScalar(.35); c.v.y *= -.6; c.r *= .5; } c.a += c.r * s; q.setFromEuler(e.set(c.a, c.a * .7, i)); chips.setMatrixAt(i, M.compose(c.p, q, one)); });
       chips.instanceMatrix.needsUpdate = true; dirty = true;
     }
-    if (mode === 'hall') { at += (want - at) * Math.min(1, s * 9); spin += s * .45; heroes.forEach((h, i) => { h.m.rotation.y = spin + i * .6; h.g.position.x = i * GAP - (W > Hh ? 3.2 * Math.max(0, Math.min(1, at - i)) : 0); }); /* on a wide screen, the ones already passed step aside for the name */ H.key.position.set(at * GAP - 4, 7, 5); H.key.target.position.set(at * GAP, 0, 0); Object.assign(V, hall()); dirty = true; }
+    if (mode === 'hall') { at += (want - at) * Math.min(1, s * 9); spin += s; heroes.forEach((h, i) => { h.m.rotation.y = h.k === 'n' ? -.42 + Math.sin(spin * .55) * .5 : h.k === 'k' ? .25 + Math.sin(spin * .5) * .6 : h.k === 'b' ? -.15 + Math.sin(spin * .5) * .7 : spin * .35; h.g.position.x = i * GAP - (W > Hh ? 3.2 * Math.max(0, Math.min(1, at - i)) : 0); }); tilesM.uniforms.c.value = at * GAP; rim.position.set(at * GAP + 5, 4, -6); rim.target.position.set(at * GAP, .5, 0); H.key.position.set(at * GAP - 4, 7, 5); H.key.target.position.set(at * GAP, 0, 0); Object.assign(V, hall()); dirty = true; }
     if (shake > .001) { shake *= Math.exp(-s * 7); dirty = true; }
     if (tape) tape.push(men.filter(m => m.moved).map(m => [m, m.g.position.clone(), m.mesh.quaternion.clone(), m.sh.material.opacity]));
   }
@@ -187,13 +199,24 @@ export async function createStage(canvas) {
 
   /* ---------- pieces on the move ---------- */
   function hop(m, to, ms, high) { const [x, z] = pos(to), a = m.g.position.clone(); m.moved = true; return run(ms, t => { m.g.position.set(mixN(a.x, x, t), Math.sin(Math.PI * t) * high, mixN(a.z, z, t)); m.sh.material.opacity = 1 - Math.sin(Math.PI * t) * .75; }).then(() => { m.s = to; }); }
-  function fall(m, dx, dz, ms = 950, push = .72) { // tips over its own foot, skids, and settles on its side
-    m.moved = true; const l = Math.hypot(dx, dz) || 1, ax = new T.Vector3(dz / l, 0, -dx / l), q0 = m.mesh.quaternion.clone(), p0 = m.g.position.clone(), q = new T.Quaternion(), foot = .3;
-    return run(ms, t => {
-      const f = Math.min(1, t * 1.9), a = Math.PI / 2 * (f * f) - (t > .53 ? Math.sin((t - .53) / .47 * Math.PI) * .13 * (1 - t) * 2 : 0), roll = Math.max(0, t - .5) * 1.1;
-      m.mesh.quaternion.copy(q0).premultiply(q.setFromAxisAngle(ax, a)); const s = out(t) * push;
-      m.g.position.set(p0.x + dx / l * (s + Math.sin(a) * .1), Math.sin(a) * foot, p0.z + dz / l * (s + Math.sin(a) * .1)); m.mesh.rotateY(roll); m.sh.material.opacity = 1 - f * .8;
-    }, x => x);
+  // where can it lie down without touching anything? try straight on first, then either side, then further
+  function landing(m, dx, dz, near, x0, z0) {
+    const a0 = Math.atan2(dx, dz), long = ({ p: .66, r: .74, n: .84, b: .84, q: .84, k: .9 })[m.t], rest = men.filter(o => o !== m && !o.dead).map(o => [o.g.position.x, o.g.position.z]).concat(near ? [[x0, z0]] : []); let best = null;
+    for (const D of near ? [.68, .82, 1, 1.25, 1.55, 1.9, 2.3, 2.8] : [.02, .2, .45, .8]) for (const o of [0, .3, -.3, .6, -.6, .95, -.95, 1.3, -1.3, 1.75, -1.75, 2.3, -2.3]) {
+      const a = a0 + o, sx = Math.sin(a), sz = Math.cos(a), ax = x0 + sx * D, az = z0 + sz * D, bx = ax + sx * long, bz = az + sz * long; let gap = 9, path = 9;
+      for (const [x, z] of rest) { const u = Math.max(0, Math.min(long, (x - ax) * sx + (z - az) * sz)); gap = Math.min(gap, Math.hypot(x - ax - sx * u, z - az - sz * u)); if (x !== x0 || z !== z0) { const w = Math.max(0, Math.min(D, (x - x0) * sx + (z - z0) * sz)); path = Math.min(path, Math.hypot(x - x0 - sx * w, z - z0 - sz * w)); } }
+      const cost = Math.abs(o) * .4 + D * .55 + Math.max(0, .66 - gap) * 14 + (Math.max(Math.abs(ax), Math.abs(az), Math.abs(bx), Math.abs(bz)) > 4.2 ? 3 : 0); if (!best || cost < best.cost) best = { cost, D, sx, sz, gap, path, long };
+    }
+    return best;
+  }
+  function fall(m, dx, dz, ms = 1000, near = true) { // off its feet, through the air if it has to be, and down on its side
+    m.moved = true; const p0 = m.g.position.clone(), L = landing(m, dx, dz, near, p0.x, p0.z), ax = new T.Vector3(L.sz, 0, -L.sx), q0 = m.mesh.quaternion.clone(), q = new T.Quaternion(), foot = .31, lift = !near ? 0 : L.path < .62 ? 1.25 : .22 + L.D * .22;
+    api.last = L; m.lie = [p0.x + L.sx * (L.D + L.long / 2), p0.z + L.sz * (L.D + L.long / 2)];
+    return Object.assign(run(ms, t => {
+      const f = Math.min(1, t * 1.6), a = Math.PI / 2 * (1 - (1 - f) ** 2) - (f >= 1 ? Math.sin((t - .625) / .375 * Math.PI) * .1 * (1 - t) * 2 : 0), s = (1 - (1 - Math.min(1, t * 1.25)) ** 2) * L.D;
+      m.mesh.quaternion.copy(q0).premultiply(q.setFromAxisAngle(ax, a)); m.mesh.rotateY(Math.max(0, t - .6) * .5);
+      m.g.position.set(p0.x + L.sx * s, Math.sin(a) * foot + Math.sin(Math.PI * f) * lift, p0.z + L.sz * s); m.sh.material.opacity = 1 - f * .8;
+    }, x => x), { L });
   }
   function burst(s, dx, dz, c) {
     const [x, z] = pos(s), l = Math.hypot(dx, dz) || 1; chips.material.color.set(SETS[look][c].a); chips.visible = true;
@@ -203,7 +226,11 @@ export async function createStage(canvas) {
   async function strike(m, onHit, slow = 1) {
     const [ax, az] = pos(m.from), [bx, bz] = pos(m.to), a = men.find(x => x.s === m.from && !x.dead), vs = m.flags && m.flags.includes('e') ? m.to[0] + m.from[1] : m.to, v = m.captured && men.find(x => x.s === vs && x !== a), len = Math.hypot(bx - ax, bz - az);
     if (!a) return; const ms = (330 + len * 90) * slow, go = hop(a, m.to, ms, m.piece === 'n' ? .95 : v ? .42 : .16);
-    if (v) { await new Promise(r => run(ms * .8, () => {}, x => x).then(r)); v.dead = true; v.s = '-'; shake = .11; burst(vs, bx - ax, bz - az, v.c); onHit && onHit(true); if (tape) { const x0 = V.x, z0 = V.z, y0 = V.y; run(900, t => { V.x = mixN(x0, bx + (bx - ax) / len * .55, t); V.z = mixN(z0, bz + (bz - az) / len * .55, t); V.y = mixN(y0, .15, t); }, out); } await Promise.all([go, fall(v, bx - ax, bz - az)]); } else { await go; onHit && onHit(false); }
+    if (v) { // it goes the moment the other one reaches it, not once they share a square
+      await run(ms * Math.max(.42, 1 - Math.cbrt(.6 / (4 * len))), () => {}, x => x); v.dead = true; v.s = '-'; shake = .11; burst(vs, bx - ax, bz - az, v.c); onHit && onHit(true); const f = fall(v, bx - ax, bz - az);
+      if (tape) { const x0 = V.x, z0 = V.z, y0 = V.y, [lx, lz] = v.lie; run(950, t => { V.x = mixN(x0, (bx + lx) / 2, t); V.z = mixN(z0, (bz + lz) / 2, t); V.y = mixN(y0, .2, t); }, out); }
+      await Promise.all([go, f]);
+    } else { await go; onHit && onHit(false); }
     if (m.flags && /[kq]/.test(m.flags)) { const r = m.to[1], k = m.flags.includes('k'), rk = men.find(x => x.s === (k ? 'h' : 'a') + r); if (rk) await hop(rk, (k ? 'f' : 'd') + r, 300, .2); }
   }
   async function rewind(ms = 720) {
@@ -218,12 +245,12 @@ export async function createStage(canvas) {
   }
   const api = {
     dim(s, ms = 900) { const [x, z] = pos(s), a = house; spot.position.set(x - 3, 9, z + 3); spot.target.position.set(x, 0, z); return run(ms, t => lights(mixN(a, 0, t))); }, undim(ms = 700) { const a = house; return run(ms, t => lights(mixN(a, 1, t))); },
-    manual: false, V, resize, setLook, sync, setMarks, strike, rewind, hit, lineup, stop, step, draw, go, run,
+    manual: false, landing, V, resize, setLook, sync, setMarks, strike, rewind, hit, stop, step, draw, go, run,
     record() { tape = []; for (const m of men) m.moved = false; },
     place(r) { rect = r; }, room(a, b) { gapT = a; gapB = b; dirty = true; }, touch() { dirty = true; },
     hall() { chips.visible = false; start('hall'); }, pickHero(i, now) { want = i; if (now) at = i; }, drift(d) { want = d; },
     fromFlat(flip) { anims = []; lights(1); Object.assign(V, flat(flip)); fly = []; chips.visible = false; start('board'); }, flat, tilt, closeUp,
-    async topple(s, flip) { const k = men.find(m => m.s === s); if (!k) return; const [x, z] = pos(s), dz = flip ? -1 : 1; await go({ x, y: .3, z, az: V.az + .5, el: .72, d: 4.2 / (2 * tan(30) * Math.min(1.25, W / Hh)), f: 30, cx: W / 2, cy: Hh * .42 }, 1300); await fall(k, .5, dz * .6, 1500, .35); },
+    async topple(s, flip) { const k = men.find(m => m.s === s); if (!k) return; const [x, z] = pos(s), dz = flip ? -1 : 1; await go({ x, y: .3, z, az: V.az + .5, el: .72, d: 4.2 / (2 * tan(30) * Math.min(1.25, W / Hh)), f: 30, cx: W / 2, cy: Hh * .42 }, 1300); await fall(k, .5, dz * .6, 1500, false); },
     orbit() { const a = V.az; return run(26000, t => { V.az = a + t * 1.5; }, x => x); }, calm() { anims = []; },
   };
   resize(); setLook('club'); return api;
