@@ -20,7 +20,7 @@ const INK = { club: ['#4b2a18', '#efd3a0'], marble: ['#2f5f4f', '#f6f2ea'], park
 
 /* ---------- saved progress ---------- */
 const KEY = 'rookie.v2';
-const fresh = () => ({ v: 2, at: 0, pr: 600, beat: [0, 0, 0, 0, 0, 0], games: [], mist: [], seen: [], cur: null, sound: true, three: false });
+const fresh = () => ({ v: 2, at: 0, pr: 600, beat: [0, 0, 0, 0, 0, 0], tally: null, games: [], mist: [], seen: [], cur: null, sound: true, three: false });
 let S = fresh();
 try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 2) S = { ...fresh(), ...s }; } catch {}
 function save() { S.at = Date.now(); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch {} }
@@ -172,15 +172,18 @@ async function up(id) { if (E.up) return true; await Promise.race([E.ready, (asy
 
 /* ---------- home: the line-up ---------- */
 let foe = 0;
+// [won, played] against each opponent, kept for good; the list of games only goes back sixty
+const tally = () => S.tally || (S.tally = FOES.map((_, i) => { const l = S.games.filter(g => g.foe === i), w = Math.max(S.beat[i], l.filter(g => g.res === 1).length); return [w, Math.max(l.length, w)]; }));
+const pct = ([w, n]) => Math.round(w / n * 100) + '%', games = n => `${n} ${n === 1 ? 'game' : 'games'}`;
 const open = () => Math.min(6, Math.max(2, S.beat.findLastIndex(n => n > 0) + 2)); // the first two are always there
 function home() {
   leave(); go('home'); if (S.cur) foe = S.cur.foe; if (stage) { stage.resize(); stage.lineup(open()); stage.pickHero(foe, true); stage.hall(); $('stage').classList.add('on'); } meet(foe);
 }
 const room = () => { if (stage && !$('home').hidden) stage.room($('saved') ? $('saved').getBoundingClientRect().bottom : 90, $('foe').getBoundingClientRect().top); };
 function meet(i) {
-  foe = Math.max(0, Math.min(5, i)); const f = FOES[foe], lock = foe >= open(), n = S.beat[foe], mineNow = S.cur && S.cur.foe === foe, d = S.mist.filter(m => m.due <= Date.now()).length;
+  foe = Math.max(0, Math.min(5, i)); const f = FOES[foe], lock = foe >= open(), t = tally()[foe], mineNow = S.cur && S.cur.foe === foe, d = S.mist.filter(m => m.due <= Date.now()).length;
   const st = document.body.style; st.setProperty('--hb', f[3]); st.setProperty('--hi', f[4]); if (stage) { stage.lineup(open()); stage.pickHero(foe); }
-  $('foe').textContent = f[0]; $('line').textContent = lock ? `Beat ${the(foe - 1)} first` : mineNow ? `Move ${(S.cur.mv.length >> 1) + 1} of your game` : n ? `Beaten ${n === 1 ? 'once' : n === 2 ? 'twice' : n + ' times'}` : 'Not beaten yet';
+  $('foe').textContent = f[0]; $('line').textContent = lock ? `Beat ${the(foe - 1)} first` : mineNow ? `Move ${(S.cur.mv.length >> 1) + 1} of your game` : t[1] ? `${pct(t)} won, ${games(t[1])}` : 'Not played yet';
   $('dots6').replaceChildren(...FOES.map((x, k) => { const b = el('button', { ariaLabel: x[0], onclick: () => meet(k), className: S.beat[k] ? 'won' : '' }, el('i')); if (k === foe) b.setAttribute('aria-current', 'true'); return b; }));
   $('homeGo').replaceChildren(...(lock ? [button([`Play ${the(open() - 1)}`, () => { meet(open() - 1); }, 1])] : mineNow ? [button(['Carry on', () => play(), 1]), button(['Start again', () => play(foe)])] : [button(['Play', () => start(foe), 1])]));
   requestAnimationFrame(room); document.fonts?.ready.then(room);
@@ -288,7 +291,7 @@ async function help() {
 /* ---------- the end of a game ---------- */
 async function finish() {
   const { c, g } = G, id = leave(), f = FOES[c.foe], mate = g.isCheckmate(), won = mate && g.turn() !== c.col, before = open(); G.id = -1;
-  if (won) S.beat[c.foe]++; const game = { id: Date.now(), d: Date.now(), foe: c.foe, col: c.col, res: won ? 1 : mate ? 0 : .5, mv: c.mv, w: c.w, k: c.k, err: c.err, rw: c.rw, help: c.help };
+  const t = tally()[c.foe]; t[1]++; if (won) { t[0]++; S.beat[c.foe]++; } const game = { id: Date.now(), d: Date.now(), foe: c.foe, col: c.col, res: won ? 1 : mate ? 0 : .5, mv: c.mv, w: c.w, k: c.k, err: c.err, rw: c.rw, help: c.help };
   S.games.push(game); if (S.games.length > 60) S.games.shift(); S.cur = null; const bad = moments(game);
   for (const k of bad) if (!S.mist.some(m => m.f === k.f)) S.mist.push({ f: k.f, u: k.u, b: k.b, t: k.t, x: k.x, d: Date.now(), box: 0, due: Date.now() + DAY / 2 }); S.mist = S.mist.slice(-80); save();
   board(); const n = c.err, errs = n ? `${n} rookie ${n === 1 ? 'error' : 'errors'}` : 'No rookie errors', fresh = open() > before ? `${FOES[open() - 1][0]} is waiting.` : '';
@@ -366,6 +369,8 @@ function progress() {
   leave(); go('prog'); const box = el('div', { className: 'in' }), gs = S.games, add = (...a) => box.append(...a.filter(Boolean)), b = el('button', { className: 'pill', onclick: home, innerHTML: $('bHome').innerHTML });
   add(el('div', { className: 'bar' }, b)); add(el('div', { className: 'big', textContent: gs.length ? one(avg(gs.slice(-5))) : '–' }), el('p', { textContent: gs.length ? `rookie errors a game, over your last ${Math.min(5, gs.length) === 1 ? 'game' : Math.min(5, gs.length)}` : 'Rookie errors a game. Play one and it fills in.' }));
   if (gs.length > 1) { const l = gs.slice(-20), hi = Math.max(3, ...l.map(g => g.err)); add(el('div', { className: 'cols' }, ...l.map(g => { const i = el('i', { title: `${g.err}` }); i.style.height = Math.max(3, g.err / hi * 100) + '%'; if (g.res === 1) i.className = 'won'; return i; })), el('p', { className: 'cap', textContent: 'Each bar is a game, newest on the right. Brighter ones you won.' })); }
+  const met = tally().map((t, i) => ({ t, i })).filter(x => x.t[1]);
+  if (met.length) { add(el('h2', { textContent: 'Win rate' })); for (const { t, i } of met) { const f = FOES[i], bar = el('i'); bar.append(el('u')); bar.firstChild.style.width = t[0] / t[1] * 100 + '%'; add(el('div', { className: 'rate' }, el('img', { src: `img/${f[2]}_b${'PNBRQK'[i]}.webp`, alt: '' }), el('div', {}, el('b', { textContent: f[0] }), el('span', { textContent: `${t[0]} of ${t[1]}` })), el('strong', { textContent: pct(t) }), bar)); } }
   const cnt = {}; gs.slice(-20).forEach(g => g.k.filter(k => k.l >= STOP).forEach(k => (cnt[k.t] = (cnt[k.t] || 0) + 1))); const tp = Object.entries(cnt).filter(x => x[0] !== 'quiet').sort((x, y) => y[1] - x[1]);
   if (tp.length) { add(el('h2', { textContent: 'What catches you out' })); for (const [t, n] of tp) { const i = el('i'); i.style.width = n / tp[0][1] * 100 + '%'; add(el('div', { className: 'leak' }, el('span', { textContent: TYPES[t] }), el('b', { textContent: n }), i)); } }
   if (gs.length) { add(el('h2', { textContent: 'Games' })); for (const g of gs.slice(-12).reverse()) add(el('button', { className: 'gm', onclick: () => replay(g) }, el('b', { textContent: g.res === 1 ? 'Won' : g.res ? 'Drew' : 'Lost' }), el('span', { textContent: `${FOES[g.foe][0]}, ${g.err} ${g.err === 1 ? 'error' : 'errors'}` }), el('em', { textContent: new Date(g.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) }))); }
