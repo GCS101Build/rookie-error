@@ -42,6 +42,22 @@ function cost(from, to, c) {
   return 'material';
 }
 
+// What was that capture really worth? Counted from before the swapping began, not from one move ago,
+// so a rook taken after losing your queen is "something back", never "free".
+// What they can take back counts. What you might win later doesn't.
+// h: the game so far with your capture last. pv: how it should go from here.
+export function prize(h, pv = []) {
+  const n = h.length - 1, l = h[n], me = l.color; if (!l.captured) return null;
+  const at = f => material(new Chess(f), me), then = calm(l.after, pv, 6), end = at(then) < at(l.after) ? then : l.after, now = at(end), v = VAL[l.captured]; let from = l.before, top = -99;
+  for (let k = n, stop = n - 7; k >= 0 && (k > stop || h[k].captured); k--) if (h[k].captured && !(k && h[k - 1].captured)) { const m = at(h[k].before); if (m > top) { top = m; from = h[k].before; } }
+  const net = now - top, here = now - at(l.before), it = NAME[l.captured];
+  if (net >= 2 && now < 0) return { good: true, title: 'Something back', text: `You got a ${it} back.` }; // still behind on points, so nothing is "free" yet
+  if (v > 1 && here >= v && net >= v) return { good: true, title: 'Lovely', text: `A free ${it}.` };
+  if (net >= 2) { const c = cost(from, end, other(me)); return { good: true, title: 'Good trade', text: c === 'material' || c.endsWith('pawns') || c === 'a pawn' ? 'You come out ahead.' : `You win ${c}.` }; }
+  if (net < 0 && here > 0) { const [lost, got] = cost(from, end, me).split(' for '); return { title: 'Something back', text: got && lost !== 'material' ? `You got ${got} for your ${lost.replace(/^(the|a) /, '')}.` : `You got a ${it} back.` }; }
+  return null;
+}
+
 // before: fen, move: uci, pre: engine lines before, post: engine line after (opponent to move).
 // Says what goes wrong in plain words, and gives the moves that show it.
 export function explain(before, move, pre, post) {

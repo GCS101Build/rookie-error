@@ -1,5 +1,5 @@
 import { Chess } from './chess.js';
-import { Engine, explain, judge, win, uci, other, NAME, TYPES, ROOKIE, material, settle, opponentPlan, opponentPick } from './coach.js';
+import { Engine, explain, judge, win, uci, other, NAME, TYPES, ROOKIE, material, settle, opponentPlan, opponentPick, prize } from './coach.js';
 
 const $ = id => document.getElementById(id);
 const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids.filter(k => k != null)); return e; };
@@ -105,7 +105,9 @@ function took(g) {
   const full = { q: 1, r: 2, b: 2, n: 2, p: 8 }, me = B.flip ? 'b' : 'w';
   const row = c => Object.keys(full).flatMap(t => Array.from({ length: Math.max(0, full[t] - (n[c][t] || 0)) }, () => el('img', { src: img(c + t.toUpperCase()), alt: NAME[t] })));
   const strip = (id, name, kids) => $(id).replaceChildren(...(name ? [el('b', { textContent: name }), ...kids] : []));
-  strip('tkA', names[0], row(me)); strip('tkB', names[1], row(other(me)));
+  strip('tkA', names[0], row(me)); const won = row(other(me)); strip('tkB', names[1], won);
+  for (const id of ['tkA', 'tkB']) $(id).classList.toggle('many', $(id).children.length > 9);
+  if (names[1] === 'You' && (won.length || row(me).length)) { const d = material(g, me); $('tkB').append(el('span', { className: d > 0 ? 'up' : d < 0 ? 'down' : '', textContent: d ? `${Math.abs(d)} ${Math.abs(d) === 1 ? 'point' : 'points'} ${d > 0 ? 'ahead' : 'behind'}` : 'Level' })); }
 }
 const mine = s => { const p = B.g && B.g.get(s); return B.mover && p && p.color === B.mover && B.g.turn() === B.mover; };
 function pick(s) { B.sel = s; B.legal = s ? B.g.moves({ square: s, verbose: true }) : []; paint(); }
@@ -246,12 +248,16 @@ async function moved(m) {
   show({ fen: g.fen(), last: [m.slice(0, 2), m.slice(2, 4)], mover: null, mv }); if ($('say').firstChild?.textContent !== 'Your turn') say('');
   const j = await judge(E, before, m); if (id !== run) return;
   const why = j.loss >= 8 ? explain(before, m, j.pre, j.post) : null, rookie = why && j.loss >= STOP && ROOKIE.includes(why.type);
-  if (why && why.type !== 'quiet') { c.k = c.k.filter(k => !(k.p === n && k.u === m)); c.k.push({ p: n, f: before, u: m, b: j.best.slice(0, 7), t: why.type, x: why.text, r: why.reply || '', l: Math.round(j.loss) }); }
   const keep = () => { c.mv.push(m); c.w[n] = Math.round(c.col === 'w' ? j.a : 100 - j.a); c.w[n + 1] = Math.round(c.col === 'w' ? j.b : 100 - j.b); save(); turn(); };
+  const h = g.history({ verbose: true }), prev = h[h.length - 2], swap = prev && prev.captured; // are we in the middle of a swap?
+  if (why && why.type === 'missed' && swap) why.text = why.text.replace('have won a', 'have won back a').replace('have won the', 'have won back the');
+  if (why && why.type !== 'quiet') { c.k = c.k.filter(k => !(k.p === n && k.u === m)); c.k.push({ p: n, f: before, u: m, b: j.best.slice(0, 7), t: why.type, x: why.text, r: why.reply || '', l: Math.round(j.loss) }); }
   if (rookie) { c.err++; save(); if (c.rw < REWINDS) return moment(why, async () => { c.rw++; g.undo(); save(); }, keep); return keep(); }
   // say so when it was a good one
-  const a = j.pre[0], b = j.pre[1], gain = settle(before, [m, ...(j.post[0] ? j.post[0].pv : [])], c.col, 7) - material(new Chess(before), c.col);
-  if (j.loss <= 3 && !g.isGameOver() && ((mv.captured && gain >= 2) || (b && win(a.cp) - win(b.cp) >= 15 && m === a.pv[0]))) { snd.good(); B.marks = { [m.slice(2, 4)]: 'ok' }; paint(); say(mv.captured && gain >= 2 ? 'Lovely' : 'Good spot', mv.captured && gain >= 2 ? `A free ${NAME[mv.captured]}.` : 'That was the one move that worked.', null, 'good'); await wait(1300); if (id !== run) return; }
+  if (j.loss <= 3 && !g.isGameOver()) {
+    const a = j.pre[0], b = j.pre[1], w = prize(h, j.post[0] ? j.post[0].pv : []) || (b && win(a.cp) - win(b.cp) >= 15 && m === a.pv[0] && !(swap && prev.to === mv.to) ? { good: true, title: 'Good spot', text: 'That was the one move that worked.' } : null);
+    if (w) { if (w.good) { snd.good(); B.marks = { [m.slice(2, 4)]: 'ok' }; paint(); } say(w.title, w.text, null, w.good ? 'good' : ''); await wait(1300); if (id !== run) return; }
+  }
   keep();
 }
 
