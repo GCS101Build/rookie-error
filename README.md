@@ -18,6 +18,7 @@ Edit the files, then run `python3 build-sw.py` before committing. Phones pick up
 - Points are pawn 1, knight 3, bishop 3, rook 5, queen 9, counted in one place: `material()` in `coach.js`. The score on screen and the praise both use it.
 - `prize()` decides what a capture was worth. "Free" means nothing was given up in the swap and you are not behind on points. Losing the queen and then taking a rook is "Something back".
 - One rewind a game. Each opponent beats the one below in about 8 games out of 10, and the King in 9.
+- Four sets: `club` (Pawn, Knight), `park` (Bishop, Rook), `marble` (Queen), `royal` (King: green felt with gold inlay, ivory and black pieces with gold). Each has 12 piece pictures and a board in `img/`, colours in `index.html` and materials in `stage.js`. On the felt, the "good move" marks are gold, because green disappears.
 - Must not break: square squares, no scrolling or pop-ups during play, UK English, works with no signal.
 
 ## Made with

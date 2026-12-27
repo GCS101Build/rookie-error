@@ -24,6 +24,7 @@ html{touch-action:manipulation}
 :root{--bg:#0b241b;--card:#123528;--ink:#f6e9d2;--soft:#b9c4ae;--key:#e8b36c;--on:#22130a;--line:#ffffff22;--bad:#ff8a6b;--good:#a6dc9f;color-scheme:dark}
 [data-look=marble]{--bg:#e6e1d8;--card:#f5f2ec;--ink:#0d2e24;--soft:#53695f;--key:#0f4a39;--on:#f7f3ea;--line:#0d2e2426;--bad:#a8321c;--good:#1f6b45;color-scheme:light}
 [data-look=park]{--bg:#e3b23c;--card:#f7e9c6;--ink:#1c2b36;--soft:#4f4a34;--key:#a5191a;--on:#fff4dc;--line:#1c2b3633;--bad:#8f1213;--good:#1f5232;color-scheme:light}
+[data-look=royal]{--bg:#120f0c;--card:#231d16;--ink:#f8eed8;--soft:#c9bb9d;--key:#dcb766;--on:#1c1407;--line:#e8cd8f2e;--bad:#ff9276;--good:#e6c67c;color-scheme:dark}
 *{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
 html,body{height:100%;margin:0}
 /* opened from the Home Screen, an iPhone starts the page one status bar short unless the page itself is a full screen tall */
@@ -88,8 +89,9 @@ body{transition:--hb .6s,--hi .4s,background .5s}
 #board .sq::before{content:attr(data-r);position:absolute;left:3px;top:0;font:700 11px/1.3 Figtree,sans-serif;color:var(--co)}
 #board .sq::after{content:attr(data-f);position:absolute;right:3px;bottom:0;font:700 11px/1.3 Figtree,sans-serif;color:var(--co)}
 #board .last{background:#ffd54a66}#board .sel{background:#ffd54aa6}#board .bad{background:#e2361ca0}#board .ok{background:#3fae5ac0}
+[data-look=royal] #board .last{background:#ffe27a59}[data-look=royal] #board .sel{background:#ffdf6b99}[data-look=royal] #board .ok{background:#ffd24fb8}
 #board .chk{background:radial-gradient(circle,#ff2a12d9 20%,#ff2a1200 72%)}
-#dots{position:absolute;inset:0;pointer-events:none;z-index:200}#dots i{position:absolute;width:12.5%;height:12.5%;background:radial-gradient(circle,#14281fb8 21%,#0000 23%)}#dots i.x{background:radial-gradient(circle,#0000 58%,#14281fa6 60%)}
+#dots{position:absolute;inset:0;pointer-events:none;z-index:200}#dots i{position:absolute;width:12.5%;height:12.5%;background:radial-gradient(circle,#14281fb8 21%,#0000 23%)}#dots i.x{background:radial-gradient(circle,#0000 58%,#14281fa6 60%)}[data-look=royal] #dots i{background:radial-gradient(circle,#fff3cfe0 19%,#0000 21%)}[data-look=royal] #dots i.x{background:radial-gradient(circle,#0000 58%,#fff3cfc0 60%)}
 .pc img{position:absolute;bottom:5%;left:50%;height:118%;transform:translateX(-50%)}
 .pc{position:absolute;left:0;top:0;width:12.5%;height:12.5%;pointer-events:none;transition:transform .22s cubic-bezier(.3,.7,.3,1);will-change:transform;filter:drop-shadow(2px 3px 2px #0005)}
 .pc.drag{transition:none;z-index:300!important;filter:drop-shadow(6px 14px 7px #0007)}

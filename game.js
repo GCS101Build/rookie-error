@@ -12,10 +12,10 @@ const REWINDS = 1; // one second chance a game
 /* ---------- who you play ---------- */
 const FOES = [ // name, strength, chess set, home screen colour: always dark enough for cream lettering
   ['The Pawn', 400, 'club', '#17573f'], ['The Knight', 575, 'club', '#9c3a22'], ['The Bishop', 775, 'park', '#1b4f6b'],
-  ['The Rook', 1025, 'park', '#7d5412'], ['The Queen', 1300, 'marble', '#5e1f3a'], ['The King', 1500, 'marble', '#1f5f5a'],
+  ['The Rook', 1025, 'park', '#7d5412'], ['The Queen', 1300, 'marble', '#5e1f3a'], ['The King', 1500, 'royal', '#1f5f5a'],
 ];
 const the = i => FOES[i][0].replace('The', 'the');
-const INK = { club: ['#4b2a18', '#efd3a0'], marble: ['#2f5f4f', '#f6f2ea'], park: ['#3c5463', '#f3ead3'] };
+const INK = { club: ['#4b2a18', '#efd3a0'], marble: ['#2f5f4f', '#f6f2ea'], park: ['#3c5463', '#f3ead3'], royal: ['#fff6da', '#efdca8'] };
 
 /* ---------- saved progress ---------- */
 const KEY = 'rookie.v2';
@@ -153,9 +153,9 @@ const list = g => g.board().flat().filter(Boolean);
 function in3D(mv) { const l = list(B.g); if (mv) stage.strike(mv, h => h ? snd.take() : snd.move(), .9).then(() => three && stage.sync(l)); else stage.sync(l); }
 const TINT = { bad: '#e2361c', ok: '#35c060' };
 function marks3D() {
-  const o = B.last.map(s => [s, '#ffd54a']); if (B.sel) o.push([B.sel, '#ffd54a']); for (const s in B.marks) o.push([s, TINT[B.marks[s]] || '#ffd54a']); for (const [a, b, c] of B.arrows) o.push([a, c], [b, c]);
+  const o = B.last.map(s => [s, '#ffd54a']); if (B.sel) o.push([B.sel, '#ffd54a']); for (const s in B.marks) o.push([s, (felt() && B.marks[s] === 'ok' ? '#ffd24f' : TINT[B.marks[s]]) || '#ffd54a']); for (const [a, b, c] of B.arrows) o.push([a, c], [b, c]);
   if (B.g.inCheck()) o.push([B.g.findPiece({ type: 'k', color: B.g.turn() })[0], '#ff2a12']);
-  if (B.sel) for (const m of B.legal) o.push([m.to, '#10251c', m.captured ? 'ring' : 'dot']); stage.setMarks(o);
+  if (B.sel) for (const m of B.legal) o.push([m.to, felt() ? '#fff3cf' : '#10251c', m.captured ? 'ring' : 'dot']); stage.setMarks(o);
 }
 // swap the flat board for the 3D one, in exactly the same place
 async function lift() { stage.setLook(look); stage.place(rect()); stage.sync(list(B.g)); stage.fromFlat(B.flip); stage.setMarks([]); $('stage').classList.add('on'); await wait(120); $('board').classList.add('gone'); }
@@ -175,7 +175,7 @@ function say(title, text = '', acts, tone = '') {
 const button = ([t, f, k, sub]) => el('button', { className: k === 1 ? 'key' : '', onclick: f }, el('b', { textContent: t }), sub ? el('span', { textContent: sub }) : null);
 const tools = l => $('tools').replaceChildren(...l.map(button));
 const go = v => { for (const k of ['home', 'table', 'prog']) $(k).hidden = k !== v; $('moment').hidden = true; $('ask').hidden = true; document.body.classList.toggle('at-home', v === 'home'); };
-const RED = '#e2361c', GREEN = '#35b45c';
+const RED = '#e2361c', felt = () => look === 'royal', best = () => (felt() ? '#ffd24f' : '#35b45c'); // on the King's green cloth, the good move is gold
 let run = 0; // every screen change bumps this, so late answers are dropped
 function leave() { run++; B.mover = null; busy = false; three = false; $('board').classList.remove('gone'); document.body.classList.remove('cine', 'tape'); if (stage) { stage.calm(); stage.stop(); $('stage').classList.remove('on'); } return run; }
 
@@ -301,7 +301,7 @@ async function help() {
     }
   }
   if (G.warm < 2) { const safe = !G.warm; G.warm = 2; B.arrows = []; B.marks = { [from]: 'ok' }; paint(); return say(`Try your ${NAME[p.type]}`, prize ? 'It can take something.' : safe ? 'Nothing of yours is in danger.' : 'That’s the piece to move.'); }
-  B.marks = {}; B.arrows = [[from, to, GREEN]]; paint(); say('Go here', prize ? `It takes their ${NAME[prize.type]}.` : '');
+  B.marks = {}; B.arrows = [[from, to, best()]]; paint(); say('Go here', prize ? `It takes their ${NAME[prize.type]}.` : '');
 }
 
 /* ---------- the end of a game ---------- */
@@ -327,7 +327,7 @@ function solve(id, it, label, onNext, nextWord) {
   const g = new Chess(it.f), me = g.turn(); let i = 0, clean = true, step = 0; const line = it.line || it.b.slice(0, 1); G = null; tokens(); $('label').textContent = label; names = [me === 'w' ? 'Black' : 'White', `You (${me === 'w' ? 'White' : 'Black'})`];
   const face = (o = {}) => show({ fen: g.fen(), flip: me === 'b', mover: me, onMove: tryIt, last: [], ...o });
   const over = (t, x, tone) => { B.mover = null; paint(); it.done(clean); say(t, x, [[nextWord, onNext, 1]], tone); };
-  const T = () => tools([['Help', () => { clean = false; const m = line[i], a = m.slice(0, 2); if (!step++) { B.arrows = []; B.marks = { [a]: 'ok' }; paint(); say(it.title, `Try your ${NAME[g.get(a).type]}.`); } else { B.marks = {}; B.arrows = [[a, m.slice(2, 4), GREEN]]; paint(); say(it.title, 'There. Make the move.'); } }]]);
+  const T = () => tools([['Help', () => { clean = false; const m = line[i], a = m.slice(0, 2); if (!step++) { B.arrows = []; B.marks = { [a]: 'ok' }; paint(); say(it.title, `Try your ${NAME[g.get(a).type]}.`); } else { B.marks = {}; B.arrows = [[a, m.slice(2, 4), best()]]; paint(); say(it.title, 'There. Make the move.'); } }]]);
   const prompt = () => { say(it.title, it.text); T(); };
   async function tryIt(m) {
     const before = g.fen(), mv = g.move(uci(m)); mv.captured ? snd.take() : snd.move(); show({ fen: g.fen(), last: [m.slice(0, 2), m.slice(2, 4)], mover: null });
@@ -373,8 +373,8 @@ function replay(game) {
   const bad = {}; for (const k of game.k) if (game.mv[k.p] === k.u && k.l >= 12) bad[k.p + 1] = k; let i = 0; names = [FOES[game.foe][0], 'You']; $('label').textContent = new Date(game.d).toLocaleDateString('en-GB', { day: 'numeric', month: 'long' });
   const draw = () => {
     if (id !== run) return; const m = i ? game.mv[i - 1] : null, k = bad[i], nx = Object.keys(bad).find(n => n > i);
-    show({ fen: f[i], flip: game.col === 'b', mover: null, last: m ? [m.slice(0, 2), m.slice(2, 4)] : [], arrows: k ? [[k.b[0].slice(0, 2), k.b[0].slice(2, 4), GREEN]] : [] });
-    say(k ? 'Rookie Error' : i ? `Move ${(i + 1) >> 1}` : 'The start', k ? `${k.x} The green arrow was better.` : '', [['Back', () => { if (i) i--; draw(); }], ['Forward', () => { if (i < f.length - 1) i++; draw(); }, nx ? 0 : 1], ...(nx ? [['Next error', () => { i = +nx; draw(); }, 1]] : [])], k ? 'bad' : '');
+    show({ fen: f[i], flip: game.col === 'b', mover: null, last: m ? [m.slice(0, 2), m.slice(2, 4)] : [], arrows: k ? [[k.b[0].slice(0, 2), k.b[0].slice(2, 4), best()]] : [] });
+    say(k ? 'Rookie Error' : i ? `Move ${(i + 1) >> 1}` : 'The start', k ? `${k.x} The ${felt() ? 'gold' : 'green'} arrow was better.` : '', [['Back', () => { if (i) i--; draw(); }], ['Forward', () => { if (i < f.length - 1) i++; draw(); }, nx ? 0 : 1], ...(nx ? [['Next error', () => { i = +nx; draw(); }, 1]] : [])], k ? 'bad' : '');
   }; draw();
 }
 

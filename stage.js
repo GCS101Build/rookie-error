@@ -20,12 +20,15 @@ function mat({ a, b, kind, rough = .35, metal = 0, coat = .6, env = 1, sheen }) 
   const A = new T.Color(a), Bc = new T.Color(b || a);
   m.onBeforeCompile = s => {
     s.uniforms.cA = { value: A }; s.uniforms.cB = { value: Bc };
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj=position;');
+    const gilt = kind === 'royal';
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vObj;' + (gilt ? 'attribute float gilt;varying float vG;' : '')).replace('#include <begin_vertex>', '#include <begin_vertex>\nvObj=position;' + (gilt ? 'vG=gilt;' : ''));
     const pat = kind === 'wood' ? 'float w=fbm(vec3(vObj.x*4.+2.,vObj.y*1.2,vObj.z*4.));float f=fbm(vec3(vObj.x*46.,vObj.y*3.,vObj.z*46.));float r=.5+.5*sin(length(vObj.xz+vec2(.42,.13))*62.+w*13.);float k=clamp(r*r*.62+f*.55-.08,0.,1.);'
       : kind === 'marble' ? 'float w=fbm(vObj*3.2);float v=abs(fbm(vObj*2.3+w*1.6)-.47);float k=1.-smoothstep(.0,.075,v)*.85-.15*w;'
         : 'float k=fbm(vObj*2.)*.6;';
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 cA;uniform vec3 cB;' + NOISE)
       .replace('#include <color_fragment>', `#include <color_fragment>\n${pat}\ndiffuseColor.rgb=mix(cA,cB,k);`);
+    if (gilt) s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vG;').replace('#include <color_fragment>', '#include <color_fragment>').replace('diffuseColor.rgb=mix(cA,cB,k);', 'float gl=smoothstep(.45,.55,vG);diffuseColor.rgb=mix(mix(cA,cB,k),vec3(.95,.62,.18),gl);')
+      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor=mix(metalnessFactor,1.,gl);').replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.2,gl);');
     // a glow at the edges, for the glassy queen
     if (sheen) s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', 'float fr=pow(1.-abs(dot(normalize(vNormal),normalize(vViewPosition))),2.);totalEmissiveRadiance*=.015+fr*.3;');
   };
@@ -36,7 +39,9 @@ const SETS = {
   club: { w: { a: '#f3d9a8', b: '#d9ab6a', kind: 'wood', rough: .38 }, b: { a: '#3b241b', b: '#140b08', kind: 'wood', rough: .28 }, frame: '#4a2a18' },
   park: { w: { a: '#f7ecd0', b: '#efdfba', rough: .3 }, b: { a: '#b31b1d', b: '#8c1013', rough: .22, coat: 1 }, frame: '#22313c' },
   marble: { w: { a: '#f6f2ea', b: '#b9b2a6', kind: 'marble', rough: .2 }, b: { a: '#12503d', b: '#6fa08d', kind: 'marble', rough: .16 }, frame: '#e9e3d8' },
+  royal: { w: { a: '#f4e6c6', b: '#e6d2a6', kind: 'royal', rough: .24, coat: .8 }, b: { a: '#0b0a0d', b: '#17151a', kind: 'royal', rough: .2, coat: .7, env: .55 }, frame: '#34100a', cloth: true },
 };
+const RING = [.46, .88], GILT = { p: [RING, [2.31, 2.63]], n: [RING], r: [RING, [3.1, 3.46]], b: [RING, [1.86, 2.2], [4.95, 9]], q: [RING, [1.91, 2.24], [4.8, 9]], k: [RING, [1.91, 2.24], [4.66, 9]] };
 // the six opponents: white, black, white, black, white, black
 const ORDER = ['p', 'n', 'b', 'r', 'q', 'k'];
 // polished marble with veins that run through it, or gold; "ao" is how much light reaches each crease
@@ -61,6 +66,8 @@ export async function createStage(canvas) {
   for (const k in raw) {
     const g = new T.BufferGeometry(), p = dec(raw[k].p, Int16Array), n = dec(raw[k].n, Int8Array);
     g.setAttribute('position', new T.BufferAttribute(Float32Array.from(p, v => v / 20000), 3)); g.setAttribute('normal', new T.BufferAttribute(Float32Array.from(n, v => v / 120), 3));
+    const P = g.attributes.position, z = { n: .93, k: .98 }[k] || 1; // the parts that are gold in the King's set, by height
+    g.setAttribute('gilt', new T.BufferAttribute(Float32Array.from({ length: P.count }, (_, i) => +(GILT[k].some(([a, b]) => P.getY(i) >= a * z / 6.2 - 1e-3 && P.getY(i) <= b * z / 6.2 + 1e-3) && !(k === 'n' && Math.hypot(P.getX(i), P.getZ(i)) < .24))), 1));
     g.setIndex(new T.BufferAttribute(dec(raw[k].i, Uint16Array), 1)); GEO[k] = g;
   }
   /* a photographer's room of softboxes, for reflections */
@@ -89,7 +96,7 @@ export async function createStage(canvas) {
   const MATS = {}, tex = {}; let look = 'club';
   const mats = l => MATS[l] || (MATS[l] = { w: mat(SETS[l].w), b: mat(SETS[l].b) });
   function setLook(l) {
-    look = l; frameM.color.set(SETS[l].frame);
+    look = l; frameM.color.set(SETS[l].frame); const cl = !!SETS[l].cloth; Object.assign(top, { roughness: cl ? .95 : .42, clearcoat: cl ? 0 : .35, sheen: cl ? .35 : 0, sheenRoughness: .6, envMapIntensity: cl ? .55 : .8 }); top.sheenColor.set('#8fd8ae'); Object.assign(frameM, { roughness: cl ? .5 : .35, clearcoat: cl ? .05 : .5, envMapIntensity: cl ? .16 : 1 });
     if (!tex[l]) { tex[l] = new T.Texture(); tex[l].colorSpace = T.SRGBColorSpace; tex[l].anisotropy = 8; fetch(`img/${l}_board.webp`).then(r => r.blob()).then(b => { const i = new Image(), t = tex[l]; i.onload = () => { t.image = i; t.needsUpdate = true; top.needsUpdate = true; dirty = true; URL.revokeObjectURL(i.src); }; i.src = URL.createObjectURL(b); }); }
     top.map = tex[l]; top.needsUpdate = true; for (const m of men) m.mesh.material = mats(l)[m.c]; dirty = true;
   }
